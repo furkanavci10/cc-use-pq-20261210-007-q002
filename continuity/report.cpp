@@ -34,6 +34,7 @@ std::string make_report(const Config& config, const Run& run) {
     out << "range " << *lo << ' ' << *hi << " kelvin-offset\n";
     double total_residual = 0;
     HeatRates total_heat;
+    std::vector<PhaseLedger> total_phase(config.phases.size());
     for (const auto& stage : run.history) {
         out << "stage " << config.stages[stage.ordinal].name << ' ' << stage.from << ' ' << stage.to
             << ' ' << stage.steps << ' ' << stage.energy_start << ' ' << stage.energy_end << ' ';
@@ -47,10 +48,24 @@ std::string make_report(const Config& config, const Run& run) {
             write_observation(out, stage.probes[i], stage.probe_final[i]);
             out << '\n';
         }
+        for (std::size_t p = 0; p < stage.phase.size(); ++p) {
+            const auto& ledger = stage.phase[p];
+            out << "phase " << config.materials[ledger.material].name << ' ' << ledger.absorbed << ' '
+                << ledger.released << ' ' << ledger.latent_start << ' ' << ledger.latent_end << '\n';
+            total_phase[p].material = ledger.material;
+            total_phase[p].absorbed += ledger.absorbed;
+            total_phase[p].released += ledger.released;
+            total_phase[p].latent_end = ledger.latent_end;
+        }
     }
     out << "energy ";
     write_heat(out, total_heat);
     out << ' ' << total_residual << '\n';
+    for (std::size_t p = 0; p < config.phases.size(); ++p) {
+        const auto& ledger = total_phase[p];
+        out << "phase-total " << config.materials[config.phases[p].material].name << ' '
+            << ledger.absorbed << ' ' << ledger.released << ' ' << ledger.latent_end << '\n';
+    }
     bool attention = false;
     for (std::size_t i = 0; i < config.probes.size(); ++i) {
         const auto& probe = config.probes[i];

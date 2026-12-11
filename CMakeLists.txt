@@ -27,9 +27,9 @@ add_executable(thermal-handoff app/main.cpp)
 target_link_libraries(thermal-handoff PRIVATE thermal)
 include(CTest)
 if(BUILD_TESTING)
-  add_executable(thermal-tests tests/main.cpp tests/numerics.cpp tests/continuity.cpp tests/contract.cpp)
+  add_executable(thermal-tests tests/main.cpp tests/numerics.cpp tests/continuity.cpp tests/contract.cpp tests/phase.cpp)
   target_link_libraries(thermal-tests PRIVATE thermal)
-  foreach(suite numerics continuity contract)
+  foreach(suite numerics continuity contract phase)
     add_test(NAME ${suite} COMMAND thermal-tests ${suite})
   endforeach()
   add_test(NAME representative-boundary COMMAND thermal-handoff run
@@ -37,4 +37,26 @@ if(BUILD_TESTING)
   add_test(NAME representative-verification COMMAND thermal-handoff verify
     "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/handoff.therm" "${CMAKE_CURRENT_BINARY_DIR}/handoff.report")
   set_tests_properties(representative-verification PROPERTIES DEPENDS representative-boundary)
+  add_test(NAME phase-uniform-run COMMAND thermal-handoff run
+    "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/phase-uniform.therm" "${CMAKE_CURRENT_BINARY_DIR}/phase-uniform.report")
+  add_test(NAME phase-uniform-verify COMMAND thermal-handoff verify
+    "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/phase-uniform.therm" "${CMAKE_CURRENT_BINARY_DIR}/phase-uniform.report")
+  set_tests_properties(phase-uniform-verify PROPERTIES DEPENDS phase-uniform-run)
+  add_test(NAME phase-layered-run COMMAND thermal-handoff run
+    "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/phase.therm" "${CMAKE_CURRENT_BINARY_DIR}/phase.report")
+  add_test(NAME phase-layered-checkpoint COMMAND thermal-handoff pause
+    "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/phase.therm" 1 "${CMAKE_CURRENT_BINARY_DIR}/phase.ckpt")
+  add_test(NAME phase-layered-phase-review COMMAND thermal-handoff phase
+    "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/phase.therm" "${CMAKE_CURRENT_BINARY_DIR}/phase.ckpt")
+  set_tests_properties(phase-layered-phase-review PROPERTIES DEPENDS phase-layered-checkpoint)
+  add_test(NAME phase-layered-recovery COMMAND sh -c
+    "\"$1\" resume \"$2\" \"$3\" \"$4\" && cmp \"$5\" \"$6\"" sh
+    "$<TARGET_FILE:thermal-handoff>"
+    "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/phase.therm"
+    "${CMAKE_CURRENT_BINARY_DIR}/phase.ckpt"
+    "${CMAKE_CURRENT_BINARY_DIR}/phase.resumed.report"
+    "${CMAKE_CURRENT_BINARY_DIR}/phase.report"
+    "${CMAKE_CURRENT_BINARY_DIR}/phase.resumed.report")
+  set_tests_properties(phase-layered-recovery PROPERTIES
+    DEPENDS "phase-layered-run;phase-layered-checkpoint")
 endif()

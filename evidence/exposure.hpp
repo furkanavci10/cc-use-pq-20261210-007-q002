@@ -15,6 +15,18 @@ struct Exposure {
     bool active;
 };
 
+// Per-phase-material latent heat ledger for one stage.  absorbed/released are
+// gross energies (J per unit thickness) taken up by melting and given back by
+// freezing; latent_start/end are the stored latent inventories at the stage
+// boundaries, so latent_end - latent_start == absorbed - released.
+struct PhaseLedger {
+    std::size_t material = 0;
+    double absorbed = 0;
+    double released = 0;
+    double latent_start = 0;
+    double latent_end = 0;
+};
+
 struct StageEvidence {
     std::size_t ordinal = 0;
     std::size_t steps = 0;
@@ -23,12 +35,20 @@ struct StageEvidence {
     HeatRates integrated;
     std::vector<Exposure> probes;
     std::vector<double> probe_final;
+    std::vector<PhaseLedger> phase;
     double smallest_step = 0;
     double largest_step = 0;
 };
 
 Exposure initial_exposure(double temp, double threshold, double at);
 void observe(Exposure& evidence, double previous, double next, double threshold, double from, double to);
+// Phase-aware variant: integrates the probe temperature along the step's
+// enthalpy path through the melting/freezing plateau instead of assuming a
+// single straight line between endpoints.  C/L/Tm describe the probe cell's
+// phase material (L == 0 for an ordinary cell, where this reduces to observe).
+void observe_phase(Exposure& evidence, double threshold, double from, double to,
+    double start_temperature, double end_temperature, double start_liquid, double end_liquid,
+    double sensible_capacity, double latent_capacity, double transition_temperature);
 void integrate_heat(HeatRates& integrated, const HeatRates& first, const HeatRates& second,
     const HeatRates& third, double dt);
 double balance_residual(const StageEvidence& stage);

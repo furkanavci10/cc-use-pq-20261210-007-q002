@@ -103,6 +103,16 @@ void validate(const Config& c) {
         require(between(material.kx, 1e-8, 1e6) && between(material.ky, 1e-8, 1e6) &&
             between(material.capacity, 1e-5, 1e9), "invalid material coefficients");
     }
+    require(c.phases.size() <= c.materials.size(), "invalid phase record count");
+    std::unordered_set<std::size_t> phase_materials;
+    for (const auto& phase : c.phases) {
+        require(phase.material < c.materials.size(), "phase references an unknown material");
+        require(between(phase.temperature, -200, 1000),
+            "phase transition temperature outside model range");
+        require(between(phase.latent, 1.0, 1e12), "invalid phase latent heat");
+        require(phase_materials.insert(phase.material).second,
+            "duplicate phase record for a material");
+    }
     require(!c.blocks.empty() && c.blocks.size() <= 4096, "invalid block count");
     std::vector<bool> covered(c.nx * c.ny);
     for (const auto& block : c.blocks) {
@@ -170,6 +180,15 @@ Config parse_config(std::istream& stream) {
                 Material m{};
                 read(row, m.name, m.kx, m.ky, m.capacity);
                 config.materials.push_back(m);
+            } else if (tag == "phase") {
+                PhaseSpec phase{};
+                std::string material;
+                read(row, material, phase.temperature, phase.latent);
+                auto it = std::find_if(config.materials.begin(), config.materials.end(),
+                    [&](const Material& m) { return m.name == material; });
+                require(it != config.materials.end(), "undeclared phase material: " + material);
+                phase.material = static_cast<std::size_t>(it - config.materials.begin());
+                config.phases.push_back(phase);
             } else if (tag == "block") {
                 Block b{};
                 std::string material;
@@ -218,6 +237,10 @@ std::string canonical_config(const Config& c) {
         << "\nclock " << c.max_step << ' ' << c.step_budget << '\n';
     for (const auto& m : c.materials) {
         out << "material " << m.name << ' ' << m.kx << ' ' << m.ky << ' ' << m.capacity << '\n';
+    }
+    for (const auto& phase : c.phases) {
+        out << "phase " << c.materials[phase.material].name << ' ' << phase.temperature << ' '
+            << phase.latent << '\n';
     }
     for (const auto& b : c.blocks) {
         out << "block " << b.x0 << ' ' << b.x1 << ' ' << b.y0 << ' ' << b.y1 << ' '

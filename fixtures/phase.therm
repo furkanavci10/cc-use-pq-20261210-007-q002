@@ -1,0 +1,16 @@
+THERMAL 1
+# 装卸交接用分层样件：两侧与顶部为可熔化/再凝固缓冲层，中部为惰性芯。
+# warm 段把西侧缓冲层推入相区；在第 1 段末交接（pause 1），checkpoint 保留
+# 每个格点的液相率；cool 段回冷并退出相区，释放潜热。
+grid 20 10 0.4 0.2
+clock 0.05 200000
+material buffer 0.35 0.28 40000
+material core 0.8 0.6 90000
+phase buffer 16 60000
+block 0 3 0 10 buffer 12
+block 3 17 0 10 core 12
+block 17 20 0 10 buffer 12
+stage warm 40 0 fixed 34 film 22 25 insulated film 22 25
+stage cool 90 0 film 4 40 fixed 6 insulated fixed 6
+probe rim 1 5 15 1000000
+probe core 10 5 15 1000000

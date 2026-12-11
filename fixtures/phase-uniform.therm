@@ -1,0 +1,15 @@
+THERMAL 1
+# 合成均匀相变工况：整块缓冲材料绝热，仅靠均匀体热源升温和负源回冷。
+# 温度与液相率在所有格点一致，逐段解析能量可独立核对：
+#   T0=10 C, Tm=20 C, Cv=200000 J/(m^3 K), Lv=120000 J/m^3,
+#   网格 8x8、0.8m x 0.8m（单位厚度面积 A=0.64 m^2），源强 +/-40000 W/m^3。
+#   升温：显热 50s 到 Tm，熔化平台 3s，再液体显热 3s -> 56s 时 T=20.6、phi=1；
+#   回冷 54s：液体显热 3s、凝固平台 3s、固体显热 48s -> 110s 时 T=10.4、phi=0。
+grid 8 8 0.8 0.8
+clock 0.5 100000
+material buffer 1.0 1.0 200000
+phase buffer 20 120000
+block 0 8 0 8 buffer 10
+stage heat 56 40000 insulated insulated insulated insulated
+stage cool 110 -40000 insulated insulated insulated insulated
+probe center 4 4 15 1000000

@@ -6,6 +6,10 @@ struct Run {
     std::size_t completed = 0;
     std::size_t steps = 0;
     Field field;
+    // Per-cell liquid fraction in [0,1] for phase-change materials; zero for
+    // ordinary materials.  It is part of the handoff state: equal probe
+    // temperatures do not imply equal phase history.
+    Field phase;
     std::vector<StageEvidence> history;
 };
 
@@ -20,7 +24,7 @@ private:
     HeatOperator op_;
     std::size_t count_steps(std::size_t ordinal, const BoundaryOperator& rhs,
         std::size_t remaining) const;
-    StageEvidence run_stage(Field& field, std::size_t ordinal, const BoundaryOperator& rhs,
-        std::size_t count) const;
+    StageEvidence run_stage(Field& field, Field& phase, std::size_t ordinal,
+        const BoundaryOperator& rhs, std::size_t count) const;
 };
 }

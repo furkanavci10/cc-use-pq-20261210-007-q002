@@ -22,6 +22,7 @@ void usage(std::ostream& out) {
         << "thermal-handoff verify <scenario> <report>\n"
         << "thermal-handoff measure <scenario> <maximum-KiB>\n"
         << "thermal-handoff compare <scenario> <checkpoint> <survey>\n"
+        << "thermal-handoff phase <scenario> <checkpoint>\n"
         << "thermal-handoff section <scenario> <checkpoint> <x0> <x1> <y0> <y1> <threshold>\n";
 }
 
@@ -50,6 +51,12 @@ int process(const std::vector<std::string>& args) {
         const auto results = compare_survey(config, load_checkpoint(args[2], config), read_survey(args[3]));
         std::cout << survey_report(results);
         return std::any_of(results.begin(), results.end(), [](const auto& row) { return !row.within; }) ? 3 : 0;
+    }
+    if (command == "phase" && args.size() == 3) {
+        const auto config = load_config(args[1]);
+        const auto run = load_checkpoint(args[2], config);
+        std::cout << format_phase_review(config, inspect_phase(config, run));
+        return 0;
     }
     if (command == "section" && args.size() == 8) {
         const auto config = load_config(args[1]);

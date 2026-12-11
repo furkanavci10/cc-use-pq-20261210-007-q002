@@ -1,0 +1,13 @@
+THERMAL 1
+# 交接对照试样 B：与 A 在同一交接时刻 t=100 探针同温 Tm=20，但液相率高达 0.75。
+# 均匀绝热 + 均匀源：qB = (Cv*(Tm-T0) + Lv*0.75)/H = 20900 W/m^3。
+# 随后与 A 完全相同的回冷段（-20000 W/m^3，20s）释放更多潜热，
+# 回冷时段探针高于 19 C 的持续时间和超温积分也更长。
+grid 8 8 0.8 0.8
+clock 0.5 100000
+material buffer 1.0 1.0 200000
+phase buffer 20 120000
+block 0 8 0 8 buffer 10
+stage warm 100 20900 insulated insulated insulated insulated
+stage cool 120 -20000 insulated insulated insulated insulated
+probe center 4 4 19 1000000

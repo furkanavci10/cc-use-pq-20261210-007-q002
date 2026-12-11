@@ -88,7 +88,13 @@ SectionReview inspect_section(const Config& config, const Run& run, Section sect
     check_range(config, section);
     if (!std::isfinite(threshold)) throw std::runtime_error("section threshold must be finite");
     const auto materials = layout(config);
+    std::vector<int> phase_of_material(config.materials.size(), -1);
+    for (std::size_t p = 0; p < config.phases.size(); ++p) {
+        phase_of_material[config.phases[p].material] = static_cast<int>(p);
+    }
     std::vector<Moments> by_material(config.materials.size());
+    std::vector<long double> latent_by_material(config.materials.size(), 0);
+    std::vector<long double> liquid_sum_by_material(config.materials.size(), 0);
     Moments total;
     SectionReview result;
     result.section = section;
@@ -106,6 +112,12 @@ SectionReview inspect_section(const Config& config, const Run& run, Section sect
             if (value > threshold) ++result.above;
             total.sample(value, capacity);
             by_material[m].sample(value, capacity);
+            if (run.phase.size() == run.field.size() && phase_of_material[m] >= 0) {
+                const double latent_cell = volume * config.phases[
+                    static_cast<std::size_t>(phase_of_material[m])].latent;
+                latent_by_material[m] += static_cast<long double>(latent_cell) * run.phase[cell];
+                liquid_sum_by_material[m] += run.phase[cell];
+            }
         }
     }
     result.cells = total.count;
@@ -116,8 +128,20 @@ SectionReview inspect_section(const Config& config, const Run& run, Section sect
     for (std::size_t i = 0; i < by_material.size(); ++i) {
         const auto& m = by_material[i];
         if (!m.count) continue;
-        result.zones.push_back({config.materials[i].name, m.count, m.minimum, m.maximum,
-            m.mean(), static_cast<double>(m.energy)});
+        Zone zone;
+        zone.material = config.materials[i].name;
+        zone.cells = m.count;
+        zone.minimum = m.minimum;
+        zone.maximum = m.maximum;
+        zone.mean = m.mean();
+        zone.energy = static_cast<double>(m.energy);
+        if (phase_of_material[i] >= 0) {
+            zone.has_phase = true;
+            zone.latent = static_cast<double>(latent_by_material[i]);
+            zone.liquid_mean = static_cast<double>(liquid_sum_by_material[i] /
+                static_cast<long double>(m.count));
+        }
+        result.zones.push_back(zone);
     }
     boundary_rates(config, run, materials, result);
     return result;
@@ -138,7 +162,72 @@ std::string format_section(const Config& config, const Run& run, const SectionRe
     out << "inside_interface " << review.lower_interface << ' ' << review.higher_interface << '\n';
     for (const auto& zone : review.zones) {
         out << "material " << zone.material << ' ' << zone.cells << ' ' << zone.minimum
-            << ' ' << zone.maximum << ' ' << zone.mean << ' ' << zone.energy << '\n';
+            << ' ' << zone.maximum << ' ' << zone.mean << ' ' << zone.energy;
+        if (zone.has_phase) {
+            out << ' ' << zone.latent << ' ' << zone.liquid_mean;
+        }
+        out << '\n';
+    }
+    return out.str();
+}
+
+PhaseReview inspect_phase(const Config& config, const Run& run) {
+    Integrator(config).validate_run(run);
+    PhaseReview review;
+    review.completed = run.completed;
+    review.stages = config.stages.size();
+    for (std::size_t i = 0; i < config.probes.size(); ++i) {
+        const auto& probe = config.probes[i];
+        const auto index = config.cell(probe.x, probe.y);
+        const double temperature = run.completed
+            ? run.history.back().probe_final.at(i) : run.field[index];
+        review.probes.push_back({probe.name, temperature});
+    }
+    const double cell_area = config.dx() * config.dy();
+    for (const auto& phase : config.phases) {
+        PhaseRow row;
+        row.material = config.materials[phase.material].name;
+        row.transition = phase.temperature;
+        double latent_capacity = 0;
+        double residual = 0;
+        double liquid_equivalent = 0;
+        std::size_t cells = 0;
+        for (const auto& block : config.blocks) {
+            if (block.material != phase.material) continue;
+            const double latent_cell = cell_area * phase.latent;
+            for (std::size_t y = block.y0; y < block.y1; ++y) {
+                for (std::size_t x = block.x0; x < block.x1; ++x) {
+                    const auto cell = config.cell(x, y);
+                    latent_capacity += latent_cell;
+                    residual += latent_cell * run.phase[cell];
+                    liquid_equivalent += run.phase[cell];
+                    ++cells;
+                }
+            }
+        }
+        row.latent_capacity = latent_capacity;
+        row.residual = residual;
+        row.liquid_equivalent_cells = liquid_equivalent;
+        row.cells = cells;
+        row.liquid_mean = cells ? liquid_equivalent / static_cast<double>(cells) : 0;
+        review.rows.push_back(row);
+    }
+    return review;
+}
+
+std::string format_phase_review(const Config& config, const PhaseReview& review) {
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    out << std::setprecision(std::numeric_limits<double>::max_digits10);
+    out << "scenario " << hex_fingerprint(fingerprint(canonical_config(config))) << '\n';
+    out << "progress " << review.completed << ' ' << review.stages << '\n';
+    for (const auto& [name, temperature] : review.probes) {
+        out << "probe " << name << ' ' << temperature << '\n';
+    }
+    for (const auto& row : review.rows) {
+        out << "phase " << row.material << ' ' << row.transition << ' ' << row.latent_capacity << ' '
+            << row.residual << ' ' << row.liquid_mean << ' ' << row.liquid_equivalent_cells << ' '
+            << row.cells << '\n';
     }
     return out.str();
 }

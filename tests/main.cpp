@@ -6,6 +6,7 @@ int main(int argc, char** argv) {
         if (suite == "numerics") numerics();
         else if (suite == "continuity") continuity();
         else if (suite == "contract") contract();
+        else if (suite == "phase") phase();
         else throw std::runtime_error("unknown test suite");
         std::cout << suite << " passed\n";
         return 0;

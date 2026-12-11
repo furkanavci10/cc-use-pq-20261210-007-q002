@@ -22,6 +22,10 @@ void write_stage(std::ostream& out, const StageEvidence& stage) {
             << ' ' << p.first_onset << ' ' << p.last_above_end << ' ' << p.episodes << ' '
             << p.active << ' ' << stage.probe_final[i] << '\n';
     }
+    for (const auto& p : stage.phase) {
+        out << "phase " << p.material << ' ' << p.absorbed << ' ' << p.released << ' '
+            << p.latent_start << ' ' << p.latent_end << '\n';
+    }
 }
 
 class CheckpointReader {
@@ -42,7 +46,7 @@ public:
         std::string extra;
         if (in_ >> extra) throw std::runtime_error("unexpected checkpoint trailing data");
     }
-    StageEvidence stage(std::size_t probes) {
+    StageEvidence stage(std::size_t probes, std::size_t phase_records) {
         marker("stage");
         StageEvidence e;
         values(e.ordinal, e.steps, e.from, e.to, e.energy_start, e.energy_end,
@@ -58,6 +62,13 @@ public:
                 p.episodes, p.active, temp);
             e.probes.push_back(p);
             e.probe_final.push_back(temp);
+        }
+        e.phase.reserve(phase_records);
+        for (std::size_t i = 0; i < phase_records; ++i) {
+            marker("phase");
+            PhaseLedger p;
+            values(p.material, p.absorbed, p.released, p.latent_start, p.latent_end);
+            e.phase.push_back(p);
         }
         return e;
     }
@@ -76,6 +87,8 @@ std::string serialize_checkpoint(const Config& config, const Run& run) {
     for (const auto& stage : run.history) write_stage(out, stage);
     out << "field\n";
     for (const auto value : run.field) out << value << '\n';
+    out << "phase\n";
+    for (const auto value : run.phase) out << value << '\n';
     return envelope("CHECKPOINT", out.str());
 }
 
@@ -98,13 +111,16 @@ Run restore_checkpoint(const Config& config, const std::string& bytes) {
     }
     run.history.reserve(run.completed);
     for (std::size_t i = 0; i < run.completed; ++i) {
-        auto evidence = reader.stage(config.probes.size());
+        auto evidence = reader.stage(config.probes.size(), config.phases.size());
         validate_stage_evidence(config, evidence, i);
         run.history.push_back(std::move(evidence));
     }
     reader.marker("field");
     run.field.resize(field_size);
     for (auto& value : run.field) reader.values(value);
+    reader.marker("phase");
+    run.phase.resize(field_size);
+    for (auto& value : run.phase) reader.values(value);
     reader.end();
     Integrator(config).validate_run(run);
     return run;

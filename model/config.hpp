@@ -44,11 +44,22 @@ struct Probe {
     double limit;
 };
 
+// A material that stores/releases latent heat at a sharp transition
+// temperature.  `latent` is the volumetric latent heat in J/m^3, measured on
+// the same per-unit-thickness footing as Material::capacity.  A cell of area
+// dx*dy therefore carries L_cell = dx*dy*latent joules (per unit thickness).
+struct PhaseSpec {
+    std::size_t material = 0;
+    double temperature = 0;
+    double latent = 0;
+};
+
 struct Config {
     std::size_t nx = 0, ny = 0;
     double width = 0, height = 0, max_step = 0;
     std::size_t step_budget = 0;
     std::vector<Material> materials;
+    std::vector<PhaseSpec> phases;
     std::vector<Block> blocks;
     std::vector<Stage> stages;
     std::vector<Probe> probes;
